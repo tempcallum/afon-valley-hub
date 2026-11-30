@@ -437,9 +437,10 @@ async function fines(){
   const d=new Date();d.setDate(d.getDate()+7);const defaultDue=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 
   $('#content').innerHTML='<div class="panel"><details><summary><strong>Add fine</strong> · Open form</summary><p class="muted">New fines include a due date. The player is notified immediately.</p><form id="ff" class="form-grid"><label>Player<select name="p">'+(ps||[]).map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join('')+'</select></label><label>Amount £<input name="a" type="number" step="0.01" min="0.01" required></label><label>Fine type<input name="d" list="fineTypeSuggestions" placeholder="e.g. Late, own goal, yellow card" required><datalist id="fineTypeSuggestions">'+types.map(t=>'<option value="'+esc(t)+'"></option>').join('')+'</datalist></label><label>Due date<input name="due" type="date" value="'+defaultDue+'" required></label><button class="btn yellow">Add fine</button></form></details></div>'+
-  '<div class="panel fines-control"><div class="head"><div><span class="eyebrow dark">FINE TRACKER</span><h3>Paid, unpaid & due dates</h3></div><button id="remindFilteredFines" class="btn">Remind unpaid</button></div><div class="fine-filters"><label>Player<select id="finePlayerFilter"><option value="">All players</option>'+(ps||[]).map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join('')+'</select></label><label>Month<select id="fineMonthFilter"><option value="">All months</option>'+months.map(m=>'<option value="'+m+'">'+esc(monthLabel(m))+'</option>').join('')+'</select></label><label>Fine type<select id="fineTypeFilter"><option value="">All fine types</option>'+types.map(t=>'<option value="'+esc(t)+'">'+esc(t)+'</option>').join('')+'</select></label><label>Status<select id="fineStatusFilter"><option value="">All statuses</option><option value="outstanding">Outstanding</option><option value="due_soon">Due soon</option><option value="overdue">Overdue</option><option value="part_paid">Part paid</option><option value="paid">Paid</option><option value="no_due">No due date</option></select></label></div><div id="fineTotals"></div><div id="fineResults"></div></div>';
+  '<div class="panel fines-control"><div class="head"><div><span class="eyebrow dark">FINE TRACKER</span><h3>Paid, unpaid & due dates</h3></div><button id="remindFilteredFines" class="btn">Remind unpaid</button></div><div class="fine-filters"><label>Player<select id="finePlayerFilter"><option value="">All players</option>'+(ps||[]).map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join('')+'</select></label><label>Month<select id="fineMonthFilter"><option value="">All months</option>'+months.map(m=>'<option value="'+m+'">'+esc(monthLabel(m))+'</option>').join('')+'</select></label><label>Fine type<select id="fineTypeFilter"><option value="">All fine types</option>'+types.map(t=>'<option value="'+esc(t)+'">'+esc(t)+'</option>').join('')+'</select></label><label>Status<select id="fineStatusFilter"><option value="">All statuses</option><option value="outstanding">Outstanding</option><option value="due_soon">Due soon</option><option value="overdue">Overdue</option><option value="part_paid">Part paid</option><option value="paid">Paid</option><option value="no_due">No due date</option><option value="cancelled">Cancelled</option></select></label></div><div id="fineTotals"></div><div id="fineResults"></div></div>';
 
   const statusOf=f=>{
+    if(f.reversal_ledger_id)return 'cancelled';
     const rem=Math.max(0,Number(f.amount_pence)-Number(f.paid_pence||0));
     if(rem<=0)return 'paid';
     if(Number(f.paid_pence||0)>0)return 'part_paid';
@@ -459,7 +460,8 @@ async function fines(){
   const draw=()=>{
     const rows=filteredRows(),gross=rows.reduce((a,x)=>a+Number(x.amount_pence||0),0),paid=rows.reduce((a,x)=>a+Math.min(Number(x.amount_pence||0),Number(x.paid_pence||0)),0),outstanding=rows.reduce((a,x)=>a+Math.max(0,Number(x.amount_pence)-Number(x.paid_pence||0)),0),overdue=rows.filter(x=>statusOf(x)==='overdue').reduce((a,x)=>a+Math.max(0,Number(x.amount_pence)-Number(x.paid_pence||0)),0);
     $('#fineTotals').innerHTML='<div class="fine-summary"><div><span>FILTERED TOTAL</span><strong>'+cash(gross)+'</strong></div><div><span>PAID</span><strong>'+cash(paid)+'</strong></div><div><span>OUTSTANDING</span><strong>'+cash(outstanding)+'</strong></div><div><span>OVERDUE</span><strong>'+cash(overdue)+'</strong></div></div>';
-    $('#fineResults').innerHTML=rows.length?'<div class="fine-list">'+rows.map(f=>{const s=statusOf(f),rem=Math.max(0,Number(f.amount_pence)-Number(f.paid_pence||0));return '<div class="fine-card"><div class="fine-main"><div><strong>'+esc(f.players?.name||'Player')+'</strong><span>'+esc(f.fine_type)+'</span><small>Issued '+day(f.issued_date)+'</small></div><div class="fine-money"><strong>'+cash(f.amount_pence)+'</strong><span class="badge '+badgeOf(s)+'">'+labelOf(s)+'</span></div></div><div class="fine-progress"><span>Paid '+cash(f.paid_pence||0)+'</span><span>Remaining '+cash(rem)+'</span></div><div class="fine-actions"><label>Due date<input type="date" data-fine-due="'+f.id+'" value="'+esc(f.due_date||'')+'"></label><button class="btn mini-action" data-save-fine-due="'+f.id+'">Save date</button>'+(canEditFines?'<button class="btn mini-action fine-edit-trigger" type="button" data-edit-fine="'+f.id+'">Edit fine</button>':'')+(rem>0?'<button class="btn mini-action" data-remind-fine="'+f.id+'" data-remind-player="'+f.player_id+'" data-remind-name="'+esc(f.players?.name||'player')+'">Remind</button>':'')+'</div><div class="fine-edit-slot" data-fine-editor="'+f.id+'"></div></div>'}).join('')+'</div>':'<div class="empty">No fines match these filters.</div>';
+    $('#fineResults').innerHTML=rows.length?'<div class="fine-list">'+rows.map(f=>{const s=statusOf(f),rem=Math.max(0,Number(f.amount_pence)-Number(f.paid_pence||0));if(s==='cancelled')return '<div class="fine-card"><div class="fine-main"><div><strong>'+esc(f.players?.name||'Player')+'</strong><span>'+esc(f.fine_type)+'</span><small>Issued '+day(f.issued_date)+'</small></div><div class="fine-money"><strong>'+cash(f.cancelled_amount_pence)+'</strong><span class="badge">CANCELLED</span></div></div><div class="fine-progress">Remaining '+cash(0)+'</div></div>';
+      return '<div class="fine-card"><div class="fine-main"><div><strong>'+esc(f.players?.name||'Player')+'</strong><span>'+esc(f.fine_type)+'</span><small>Issued '+day(f.issued_date)+'</small></div><div class="fine-money"><strong>'+cash(f.amount_pence)+'</strong><span class="badge '+badgeOf(s)+'">'+labelOf(s)+'</span></div></div><div class="fine-progress"><span>Paid '+cash(f.paid_pence||0)+'</span><span>Remaining '+cash(rem)+'</span></div><div class="fine-actions"><label>Due date<input type="date" data-fine-due="'+f.id+'" value="'+esc(f.due_date||'')+'"></label><button class="btn mini-action" data-save-fine-due="'+f.id+'">Save date</button>'+(canEditFines?'<button class="btn mini-action fine-edit-trigger" type="button" data-edit-fine="'+f.id+'">Modify fine</button><button class="btn mini-action" type="button" data-cancel-fine="'+f.id+'">Cancel fine</button>':'')+(rem>0?'<button class="btn mini-action" data-remind-fine="'+f.id+'" data-remind-player="'+f.player_id+'" data-remind-name="'+esc(f.players?.name||'player')+'">Remind</button>':'')+'</div><div class="fine-edit-slot" data-fine-editor="'+f.id+'"></div></div>'}).join('')+'</div>':'<div class="empty">No fines match these filters.</div>';
     $('#remindFilteredFines').disabled=!rows.some(x=>Math.max(0,Number(x.amount_pence)-Number(x.paid_pence||0))>0);
 
     $('#fineResults').querySelectorAll('[data-save-fine-due]').forEach(b=>b.onclick=async()=>{
@@ -473,6 +475,19 @@ async function fines(){
       });
       if(error){b.disabled=false;b.textContent='Save date';return alert(error.message)}
       await fines();
+    });
+    $('#fineResults').querySelectorAll('[data-cancel-fine]').forEach(button=>button.onclick=async()=>{
+      const fine=finesData.find(f=>String(f.id)===button.dataset.cancelFine);
+      if(!canEditFines||!fine||fine.reversal_ledger_id)return;
+      const reason=prompt('Cancel the '+cash(fine.amount_pence)+' fine for '+(fine.players?.name||'this player')+' ('+fine.fine_type+')? Any money already paid stays on their account. Enter the reason to confirm.');
+      if(reason===null)return;
+      if(!reason.trim()||reason.trim().length>200)return alert('Enter a reason between 1 and 200 characters.');
+      button.disabled=true;
+      try{
+        const {error}=await sb.rpc('cancel_fine',{p_fine_id:fine.id,p_reason:reason.trim()});
+        if(error)throw error;
+        await fines();
+      }catch(error){button.disabled=false;alert(error.message||'Unable to confirm cancellation. Refresh the fines list before retrying.')}
     });
     $('#fineResults').querySelectorAll('[data-edit-fine]').forEach(b=>b.onclick=()=>{
       if(!canEditFines)return;
@@ -1105,7 +1120,7 @@ async function exportAdminReport(kind){
   }
   if(kind==='fines'){
     const {data,error}=await sb.from('fines').select('*,players(name)').order('issued_date',{ascending:false});if(error)return alert(error.message);
-    return downloadCsvFile('afon-valley-fines.csv',(data||[]).map(x=>({Player:x.players?.name||'',Fine:x.fine_type,'Amount £':(Number(x.amount_pence||0)/100).toFixed(2),'Paid £':(Number(x.paid_pence||0)/100).toFixed(2),'Issued':x.issued_date||'','Due':x.due_date||''})));
+    return downloadCsvFile('afon-valley-fines.csv',(data||[]).map(x=>({Player:x.players?.name||'',Fine:x.fine_type,Status:x.reversal_ledger_id?'Cancelled':'Active','Original charge £':(Number(x.cancelled_amount_pence??x.amount_pence)/100).toFixed(2),'Amount £':(Number(x.amount_pence||0)/100).toFixed(2),'Paid £':(Number(x.paid_pence||0)/100).toFixed(2),'Issued':x.issued_date||'','Due':x.due_date||''})));
   }
   if(kind==='attendance'){
     const {data,error}=await sb.from('attendance').select('status,training_sessions(session_date,title),players(name)').order('id',{ascending:false});if(error)return alert(error.message);
